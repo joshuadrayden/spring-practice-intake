@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Spring Practice Intake</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-hex">&#127944;</div>
+    <div>
+      <div class="logo-text">RECRUITING INTEL</div>
+      <div class="logo-sub">Spring Practice Intake</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div style="display:flex;align-items:center;gap:6px;">
+      <div class="live-dot"></div>
+      <span class="hdr-label">AI READY</span>
+    </div>
+  </div>
+</header>
+
+<main>
+
+  <!-- SCHOOL + STATE inputs above the drop zone -->
+  <div class="school-row">
+    <div class="school-input-wrap">
+      <span class="school-input-label">School Name</span>
+      <input type="text" id="schoolNameInput" class="school-input" placeholder="e.g. Westview High School (optional — AI will read from image)">
+    </div>
+    <div class="school-input-wrap">
+      <span class="school-input-label">City / Area</span>
+      <input type="text" id="cityInput" class="school-input" placeholder="e.g. Dallas (optional)">
+    </div>
+    <div class="school-input-wrap">
+      <span class="school-input-label">State</span>
+      <input type="text" id="stateInput" class="school-input" placeholder="e.g. TX" maxlength="2" style="text-transform:uppercase;">
+    </div>
+  </div>
+
+  <!-- DROP ZONE -->
+  <div class="drop-hero" id="dropHero">
+    <input type="file" id="fileInput" accept=".png,.jpg,.jpeg,.pdf,.webp">
+    <div class="drop-idle">
+      <span class="drop-emoji">&#128203;</span>
+      <div class="drop-title">Drop Schedule Here</div>
+      <div class="drop-sub">AI reads the schedule — program info looked up automatically</div>
+      <div class="drop-types">PNG · JPG · WEBP · PDF</div>
+    </div>
+    <div class="file-loaded">
+      <div class="file-loaded-inner">
+        <div class="file-thumb-wrap" id="thumbWrap"></div>
+        <div class="file-loaded-info">
+          <div class="file-loaded-name" id="loadedName"></div>
+          <div class="file-loaded-size" id="loadedSize"></div>
+          <div class="file-loaded-change" id="changeFile">&#8634; Choose different file</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <button class="extract-btn" id="extractBtn" disabled>ANALYZE WITH AI</button>
+
+  <!-- PROCESSING STEPS -->
+  <div class="processing-block" id="processingBlock">
+    <div class="steps-row">
+      <div class="step" id="step1"><span class="step-icon">&#128228;</span>Reading</div>
+      <div class="step" id="step2"><span class="step-icon">&#129302;</span>AI Vision</div>
+      <div class="step" id="step3"><span class="step-icon">&#128202;</span>Parsing</div>
+      <div class="step" id="step4"><span class="step-icon">&#128269;</span>Research</div>
+      <div class="step" id="step5"><span class="step-icon">&#9989;</span>Complete</div>
+    </div>
+    <div class="log-mini" id="logMini"></div>
+  </div>
+
+  <!-- AI DETECTED FIELDS -->
+  <div class="detected-fields" id="detectedFields">
+    <div class="detected-header">
+      <div class="live-dot" style="background:var(--green)"></div>
+      <div class="detected-label">Schedule Info — Edit if Needed</div>
+    </div>
+    <div class="detected-grid" id="detectedGrid"></div>
+  </div>
+
+  <!-- PROGRAM RESEARCH BLOCK -->
+  <div class="research-block" id="researchBlock">
+    <div class="research-header">
+      <div class="research-dot"></div>
+      <div class="research-label">Program Research — AI Looked Up</div>
+    </div>
+    <div class="research-grid" id="researchGrid"></div>
+  </div>
+
+  <!-- RESULTS TABLE -->
+  <div class="results-section" id="resultsSection">
+    <div class="results-topbar">
+      <div>
+        <div class="results-title">EXTRACTED SCHEDULE</div>
+        <div class="results-sub" id="resultsSub"></div>
+      </div>
+      <div class="results-btns">
+        <button class="tbtn" id="copyJsonBtn">COPY JSON</button>
+        <button class="tbtn gold" id="savedIndicator" style="display:none;cursor:default;background:rgba(62,204,138,0.1);border-color:var(--green);color:var(--green);">&#10003; SAVED TO DATABASE</button>
+      </div>
+    </div>
+    <div style="overflow-x:auto;">
+      <table class="data-table">
+        <thead><tr><th>#</th><th>Date</th><th>Day</th><th>Time</th><th>Type</th><th>Location</th><th>Notes</th></tr></thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- RECENT SUBMISSIONS -->
+  <div class="section-cap">
+    <div class="section-cap-label">Recent Submissions</div>
+    <div class="section-cap-line"></div>
+  </div>
+  <div class="recent-list" id="recentList">
+    <div class="empty-recent">No submissions yet.</div>
+  </div>
+
+</main>
+
+<script type="module">
+import { saveSchedule, getCachedResearch, saveResearch, getRecentSubmissions } from './js/supabase.js'
+
+let currentFile = null, extractedData = null;
+
+const dropHero   = document.getElementById('dropHero');
+const fileInput  = document.getElementById('fileInput');
+const thumbWrap  = document.getElementById('thumbWrap');
+const loadedName = document.getElementById('loadedName');
+const loadedSize = document.getElementById('loadedSize');
+const changeFile = document.getElementById('changeFile');
+const extractBtn = document.getElementById('extractBtn');
+const procBlock  = document.getElementById('processingBlock');
+const logMini    = document.getElementById('logMini');
+const detFields  = document.getElementById('detectedFields');
+const detGrid    = document.getElementById('detectedGrid');
+const resBlock   = document.getElementById('researchBlock');
+const resGrid    = document.getElementById('researchGrid');
+const resultsSec = document.getElementById('resultsSection');
+const resultsSub = document.getElementById('resultsSub');
+const tableBody  = document.getElementById('tableBody');
+const recentList = document.getElementById('recentList');
+
+// ── Load recent submissions from Supabase on page load ──
+(async () => {
+  try {
+    const recent = await getRecentSubmissions();
+    if (recent.length > 0) renderRecent(recent);
+  } catch(e) { console.warn('Could not load recent:', e); }
+})();
+
+// ── FILE HANDLING ──
+dropHero.addEventListener('dragover', e => { e.preventDefault(); dropHero.classList.add('drag-over'); });
+dropHero.addEventListener('dragleave', () => dropHero.classList.remove('drag-over'));
+dropHero.addEventListener('drop', e => { e.preventDefault(); dropHero.classList.remove('drag-over'); if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]); });
+dropHero.addEventListener('click', e => { if (e.target === changeFile) return; fileInput.click(); });
+changeFile.addEventListener('click', e => { e.stopPropagation(); fileInput.click(); });
+fileInput.addEventListener('change', e => { if (e.target.files[0]) handleFile(e.target.files[0]); });
+
+function handleFile(file) {
+  const ok = ['image/png','image/jpeg','image/jpg','image/webp','application/pdf'];
+  if (!ok.includes(file.type)) { addLog('error','✕','Unsupported file type'); return; }
+  currentFile = file;
+  thumbWrap.innerHTML = file.type === 'application/pdf'
+    ? '<span class="pdf-icon">📄</span>'
+    : `<img src="${URL.createObjectURL(file)}">`;
+  loadedName.textContent = file.name;
+  loadedSize.textContent = fmtBytes(file.size);
+  dropHero.classList.add('has-file');
+  extractBtn.disabled = false;
+  [resultsSec, detFields, resBlock, procBlock].forEach(el => el.classList.remove('visible'));
+  logMini.innerHTML = '';
+}
+
+function fmtBytes(b) {
+  if (b < 1024) return b+' B';
+  if (b < 1048576) return (b/1024).toFixed(1)+' KB';
+  return (b/1048576).toFixed(1)+' MB';
+}
+function setStep(n, state) { document.getElementById('step'+n).className = 'step '+state; }
+function resetSteps() { [1,2,3,4,5].forEach(n => setStep(n,'')); }
+function addLog(type, icon, msg) {
+  procBlock.classList.add('visible');
+  const d = document.createElement('div');
+  d.className = `log-line ${type}`;
+  d.innerHTML = `<span class="ltime">${new Date().toTimeString().slice(0,8)}</span><span>${icon}</span><span class="lmsg">${msg}</span>`;
+  logMini.appendChild(d);
+  logMini.scrollTop = logMini.scrollHeight;
+}
+
+// ── MAIN EXTRACT FLOW ──
+extractBtn.addEventListener('click', runExtract);
+
+async function runExtract() {
+  extractBtn.disabled = true;
+  extractBtn.classList.add('loading');
+  extractBtn.innerHTML = '<div class="spinner"></div><span>ANALYZING...</span>';
+  logMini.innerHTML = '';
+  procBlock.classList.add('visible');
+  [resultsSec, detFields, resBlock].forEach(el => el.classList.remove('visible'));
+  document.getElementById('savedIndicator').style.display = 'none';
+  resetSteps();
+
+  try {
+    // STEP 1 — Read image
+    setStep(1,'active');
+    addLog('active','→',`Reading: ${currentFile.name}`);
+    const base64 = await toBase64(currentFile);
+    setStep(1,'done');
+
+    // STEP 2 — Vision API (through serverless function)
+    setStep(2,'active');
+    addLog('active','→','Sending to GPT-4o Vision...');
+
+    const manualSchool = document.getElementById('schoolNameInput').value.trim();
+    const manualCity   = document.getElementById('cityInput').value.trim();
+    const manualState  = document.getElementById('stateInput').value.trim().toUpperCase();
+
+    const prompt = `You are a college football recruiting assistant analyzing a spring practice schedule image.
+
+CRITICAL RULES:
+- ONLY extract dates that are EXPLICITLY shown as numbers in the image. Do NOT infer, calculate, or add any dates that are not visually present.
+- If a number is not visible in the grid, do not include it.
+- Do not fill in "missing" dates between visible ones.
+
+${manualSchool ? `The school name is: "${manualSchool}"` : ''}
+${manualCity   ? `The city/area is: "${manualCity}"` : ''}
+${manualState  ? `The state is: "${manualState}"` : ''}
+
+Steps:
+1. Identify all months shown (e.g. April, May)
+2. For each month, read EVERY date number visible in the grid
+3. Identify the practice times listed
+4. For each date, determine the day of week and assign the correct time
+5. Note any special events (Spring Game, Scrimmage, etc.)
+
+Return ONLY a valid JSON object (no markdown, no backticks):
+{
+  "school_name": "full school name",
+  "city": "city if visible",
+  "state": "state abbreviation",
+  "program": "e.g. Varsity Football",
+  "season": "e.g. Spring 2025",
+  "head_coach": "coach name if visible",
+  "schedule": [
+    {
+      "date": "e.g. April 22",
+      "day": "day of week",
+      "time": "time range",
+      "type": "Practice, Scrimmage, Walkthrough, Meeting, Game, or Other",
+      "location": "field/facility or TBD",
+      "notes": "e.g. Spring Game, Pads, etc."
+    }
+  ]
+}`;
+
+    const res = await fetch('/api/openai', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'gpt-4o', max_tokens: 4000,
+        messages: [{ role: 'user', content: [
+          { type: 'image_url', image_url: { url: `data:${currentFile.type};base64,${base64}`, detail: 'high' } },
+          { type: 'text', text: prompt }
+        ]}]
+      })
+    });
+
+    if (!res.ok) { const e = await res.json(); throw new Error(e.error || `API ${res.status}`); }
+    setStep(2,'done');
+    addLog('success','✓','Vision API responded');
+
+    // STEP 3 — Parse
+    setStep(3,'active');
+    addLog('active','→','Parsing schedule data...');
+    const data = await res.json();
+    const raw  = data.choices[0].message.content;
+
+    let parsed;
+    try {
+      const match = raw.match(/\{[\s\S]*\}/);
+      parsed = JSON.parse(match ? match[0] : raw);
+    } catch(e) { throw new Error('Could not parse AI response — try a clearer image.'); }
+
+    if (manualSchool) parsed.school_name = manualSchool;
+    if (manualCity)   parsed.city = manualCity;
+    if (manualState)  parsed.state = manualState;
+
+    parsed.submitted_at  = new Date().toISOString();
+    parsed.file_name     = currentFile.name;
+    parsed.total_events  = parsed.schedule?.length || 0;
+    setStep(3,'done');
+    addLog('success','✓',`Extracted ${parsed.total_events} schedule entries`);
+
+    // STEP 4 — Research school program
+    setStep(4,'active');
+    const schoolForSearch = parsed.school_name || manualSchool || '';
+    const stateForSearch  = parsed.state || manualState || '';
+    addLog('research','🔍',`Researching ${schoolForSearch || 'school'} football program...`);
+
+    let research = {};
+    if (schoolForSearch) {
+      // Check cache first
+      const cached = await getCachedResearch(schoolForSearch, stateForSearch);
+      if (cached) {
+        research = cached;
+        addLog('research','🔍','Found cached research data');
+      } else {
+        research = await researchSchool(schoolForSearch, stateForSearch);
+        // Save to cache
+        if (research && Object.keys(research).length > 0) {
+          await saveResearch({ ...research, school_name: schoolForSearch, state: stateForSearch });
+        }
+        addLog('research','🔍',`Found: ${[research.head_coach, research.school_city].filter(Boolean).slice(0,2).join(', ') || 'program details retrieved'}`);
+      }
+    } else {
+      addLog('info','ℹ','No school name detected — skipping research');
+    }
+
+    parsed.research = research;
+    if (!parsed.head_coach && research.head_coach) parsed.head_coach = research.head_coach;
+
+    setStep(4,'done');
+
+    // STEP 5 — Save to Supabase
+    setStep(5,'active');
+    addLog('active','→','Saving to database...');
+
+    extractedData = parsed;
+    showDetected(parsed);
+    showResearch(research);
+    renderTable(parsed);
+
+    const merged = getMerged();
+    await saveSchedule(merged);
+    addLog('success','✓','Saved to Supabase database');
+    document.getElementById('savedIndicator').style.display = '';
+
+    setStep(5,'done');
+
+    // Refresh recent list
+    const recent = await getRecentSubmissions();
+    renderRecent(recent);
+
+  } catch(err) {
+    [1,2,3,4,5].forEach(n => {
+      if (document.getElementById('step'+n).classList.contains('active')) setStep(n,'error');
+    });
+    addLog('error','✕',err.message);
+  } finally {
+    extractBtn.disabled = false;
+    extractBtn.classList.remove('loading');
+    extractBtn.innerHTML = 'ANALYZE WITH AI';
+  }
+}
+
+// ── RESEARCH SCHOOL PROGRAM (via serverless function) ──
+async function researchSchool(school, state) {
+  const location = [school, state].filter(Boolean).join(', ');
+  const prompt = `You are a college football recruiting database. Provide factual information about this high school football program.
+
+School: ${location}
+
+Return ONLY a JSON object (no markdown):
+{
+  "head_coach": "current head football coach full name",
+  "school_city": "city where the school is located",
+  "school_state": "state abbreviation",
+  "school_address": "full street address including city, state and zip"
+}
+
+Only include information you are confident about. Use empty string for anything uncertain.`;
+
+  try {
+    const res = await fetch('/api/openai', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'gpt-4o', max_tokens: 800,
+        messages: [{ role: 'user', content: prompt }]
+      })
+    });
+    if (!res.ok) return {};
+    const data = await res.json();
+    const raw  = data.choices[0].message.content;
+    const match = raw.match(/\{[\s\S]*\}/);
+    return match ? JSON.parse(match[0]) : {};
+  } catch(e) { return {}; }
+}
+
+function toBase64(file) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result.split(',')[1]);
+    r.onerror = rej;
+    r.readAsDataURL(file);
+  });
+}
+
+// ── SHOW DETECTED FIELDS ──
+function showDetected(d) {
+  const fields = [
+    { key:'school_name', label:'School' },
+    { key:'city',        label:'City' },
+    { key:'state',       label:'State' },
+    { key:'head_coach',  label:'Head Coach' },
+  ];
+  detGrid.innerHTML = fields.map(f => `
+    <div class="det-field">
+      <div class="det-key">${f.label}</div>
+      <input class="det-val ${d[f.key] ? 'ai-filled' : ''}" id="det_${f.key}" value="${esc(d[f.key]||'')}" placeholder="Not detected">
+    </div>`).join('');
+  detFields.classList.add('visible');
+}
+
+function showResearch(r) {
+  if (!r || Object.keys(r).length === 0) return;
+  const fields = [
+    { key:'head_coach',     label:'Head Coach' },
+    { key:'school_city',    label:'City' },
+    { key:'school_address', label:'School Address' },
+  ].filter(f => r[f.key]);
+  if (fields.length === 0) return;
+  resGrid.innerHTML = fields.map(f => `
+    <div class="det-field">
+      <div class="det-key">${f.label}</div>
+      <input class="det-val research-filled" id="res_${f.key}" value="${esc(r[f.key]||'')}">
+    </div>`).join('');
+  resBlock.classList.add('visible');
+  const coachDetEl = document.getElementById('det_head_coach');
+  if (coachDetEl && !coachDetEl.value.trim() && r.head_coach) {
+    coachDetEl.value = r.head_coach;
+    coachDetEl.classList.add('ai-filled');
+  }
+}
+
+function esc(s) { return String(s).replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
+
+// ── RENDER TABLE ──
+function renderTable(d) {
+  tableBody.innerHTML = '';
+  (d.schedule||[]).forEach((row,i) => {
+    const cls = 'badge-'+(row.type||'other').toLowerCase();
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--text-muted)">${String(i+1).padStart(2,'0')}</td>
+      <td style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--text)">${row.date||'—'}</td>
+      <td style="font-family:'IBM Plex Mono',monospace;font-size:11px">${row.day||'—'}</td>
+      <td style="font-family:'IBM Plex Mono',monospace;font-size:11px">${row.time||'—'}</td>
+      <td><span class="badge ${cls}">${row.type||'Other'}</span></td>
+      <td style="font-size:12px">${row.location||'—'}</td>
+      <td style="font-size:12px;color:var(--text-muted)">${row.notes||''}</td>`;
+    tableBody.appendChild(tr);
+  });
+  const school = d.school_name || 'Unknown School';
+  resultsSub.textContent = [school, d.season, `${d.total_events} EVENTS`].filter(Boolean).join(' · ');
+  resultsSec.classList.add('visible');
+  resultsSec.scrollIntoView({ behavior:'smooth', block:'start' });
+}
+
+// ── GET MERGED DATA ──
+function getMerged() {
+  const d = { ...extractedData };
+  ['school_name','city','state','head_coach'].forEach(k => {
+    const el = document.getElementById('det_'+k);
+    if (el && el.value.trim()) d[k] = el.value.trim();
+  });
+  if (!d.head_coach) {
+    const resCoach = document.getElementById('res_head_coach');
+    if (resCoach && resCoach.value.trim()) d.head_coach = resCoach.value.trim();
+    else if (d.research && d.research.head_coach) d.head_coach = d.research.head_coach;
+  }
+  return d;
+}
+
+// ── COPY JSON ──
+document.getElementById('copyJsonBtn').addEventListener('click', () => {
+  if (!extractedData) return;
+  navigator.clipboard.writeText(JSON.stringify(getMerged(), null, 2))
+    .then(() => addLog('success','✓','JSON copied to clipboard'));
+});
+
+// ── RECENT SUBMISSIONS ──
+function renderRecent(submissions) {
+  if (!submissions || submissions.length === 0) return;
+  recentList.innerHTML = submissions.map(s => `
+    <div class="recent-item">
+      <span class="ri-icon">🏈</span>
+      <div class="ri-info">
+        <div class="ri-school">${esc(s.school_name || 'Unknown')}</div>
+        <div class="ri-meta">${esc(s.season || 'Spring Practice')} &nbsp;·&nbsp; ${new Date(s.submitted_at).toLocaleString()}</div>
+      </div>
+      <span class="ri-count">${s.total_events || 0} EVENTS</span>
+    </div>`).join('');
+}
+</script>
+</body>
+</html>

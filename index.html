@@ -22,8 +22,19 @@
       <div class="live-dot"></div>
       <span class="hdr-label">AI READY</span>
     </div>
+    <button class="settings-toggle" id="settingsBtn">&#9881; Settings</button>
   </div>
 </header>
+
+<div class="settings-drawer" id="settingsDrawer">
+  <div class="settings-grid">
+    <div class="field-group">
+      <label class="field-label" for="sheetWebhook">Google Sheet Webhook URL</label>
+      <input type="text" id="sheetWebhook" class="field-input" placeholder="https://script.google.com/macros/s/...">
+    </div>
+  </div>
+  <div class="settings-hint">Paste your Google Apps Script webhook URL to also send schedule data to your Google Sheet.</div>
+</div>
 
 <main>
 
@@ -105,6 +116,7 @@
       </div>
       <div class="results-btns">
         <button class="tbtn" id="copyJsonBtn">COPY JSON</button>
+        <button class="tbtn gold" id="sendSheetBtn">SEND TO SHEET &#8599;</button>
         <button class="tbtn gold" id="savedIndicator" style="display:none;cursor:default;background:rgba(62,204,138,0.1);border-color:var(--green);color:var(--green);">&#10003; SAVED TO DATABASE</button>
       </div>
     </div>
@@ -113,6 +125,9 @@
         <thead><tr><th>#</th><th>Date</th><th>Day</th><th>Time</th><th>Type</th><th>Location</th><th>Notes</th></tr></thead>
         <tbody id="tableBody"></tbody>
       </table>
+    </div>
+    <div class="sheet-success" id="sheetSuccess">
+      <span>&#10003;</span><span id="sheetSuccessText"></span>
     </div>
   </div>
 
@@ -131,6 +146,16 @@
 import { saveSchedule, getCachedResearch, saveResearch, getRecentSubmissions } from './js/supabase.js'
 
 let currentFile = null, extractedData = null;
+
+// ── SETTINGS DRAWER ──
+const settingsBtn = document.getElementById('settingsBtn');
+const settingsDrawer = document.getElementById('settingsDrawer');
+const webhookEl = document.getElementById('sheetWebhook');
+const sheetSucc = document.getElementById('sheetSuccess');
+
+settingsBtn.addEventListener('click', () => settingsDrawer.classList.toggle('open'));
+if (localStorage.getItem('ri_webhook_url')) webhookEl.value = localStorage.getItem('ri_webhook_url');
+webhookEl.addEventListener('input', () => localStorage.setItem('ri_webhook_url', webhookEl.value));
 
 const dropHero   = document.getElementById('dropHero');
 const fileInput  = document.getElementById('fileInput');
@@ -345,6 +370,14 @@ Return ONLY a valid JSON object (no markdown, no backticks):
     addLog('success','✓','Saved to Supabase database');
     document.getElementById('savedIndicator').style.display = '';
 
+    // Auto-send to Google Sheet
+    const webhookUrl = webhookEl.value.trim();
+    if (webhookUrl) {
+      await autoSendToSheet(extractedData, webhookUrl);
+    } else {
+      addLog('info','ℹ','Add webhook URL in Settings to also send to Google Sheet');
+    }
+
     setStep(5,'done');
 
     // Refresh recent list
@@ -487,6 +520,57 @@ document.getElementById('copyJsonBtn').addEventListener('click', () => {
   if (!extractedData) return;
   navigator.clipboard.writeText(JSON.stringify(getMerged(), null, 2))
     .then(() => addLog('success','✓','JSON copied to clipboard'));
+});
+
+// ── AUTO SEND TO SHEET ──
+async function autoSendToSheet(data, webhookUrl) {
+  try {
+    const m = getMerged();
+    const rows = (data.schedule||[]).map(e => ({
+      submitted_at: m.submitted_at,
+      school:       m.school_name,
+      city:         m.city || (m.research && m.research.school_city) || '',
+      state:        m.state,
+      head_coach:   m.head_coach,
+      date:         e.date,
+      day:          e.day,
+      time:         e.time,
+      type:         e.type,
+      location:     (e.location && e.location !== 'TBD' && e.location !== 'TBD if not shown') ? e.location : ((m.research && m.research.school_address) || ''),
+      file:         m.file_name
+    }));
+
+    await fetch(webhookUrl, {
+      method:'POST', mode:'no-cors',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ action:'appendSchedule', rows, total:rows.length })
+    });
+
+    addLog('success','✓',`${rows.length} rows sent to Google Sheet`);
+    sheetSucc.classList.add('visible');
+    document.getElementById('sheetSuccessText').textContent =
+      `${rows.length} rows for ${data.school_name||'school'} sent to Google Sheet.`;
+
+    const btn = document.getElementById('sendSheetBtn');
+    btn.textContent = '✓ SENT TO SHEET';
+    btn.style.cssText = 'background:rgba(62,204,138,0.1);border-color:var(--green);color:var(--green)';
+    setTimeout(() => { btn.textContent = 'RESEND TO SHEET ↗'; btn.style.cssText=''; }, 3000);
+  } catch(err) {
+    addLog('error','✕',`Sheet error: ${err.message}`);
+  }
+}
+
+document.getElementById('sendSheetBtn').addEventListener('click', async () => {
+  if (!extractedData) return;
+  const url = webhookEl.value.trim();
+  if (!url) {
+    settingsDrawer.classList.add('open');
+    webhookEl.focus();
+    addLog('error','✕','Enter your Google Sheet webhook URL in Settings.');
+    return;
+  }
+  addLog('active','→','Sending to Google Sheet...');
+  await autoSendToSheet(extractedData, url);
 });
 
 // ── RECENT SUBMISSIONS ──
